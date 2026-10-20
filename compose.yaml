@@ -1,0 +1,65 @@
+# Load-run environment. Run with the native engine (DOCKER_CONTEXT=default): Docker Desktop's VM makes cpuset meaningless.
+name: million-requests
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    cpuset: ${POSTGRES_CPUS:-4-5}
+    mem_limit: 1g
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lab}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  lgtm:
+    image: grafana/otel-lgtm:0.37.0
+    cpuset: ${LGTM_CPUS:-6-7}
+    ports:
+      - "3000:3000"
+    volumes:
+      - lgtm-data:/data
+      - ./observability/grafana/dashboards:/otel-lgtm/million-requests-dashboards:ro
+      - ./observability/grafana/provisioning/million-requests.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/million-requests.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/health && curl -sf http://localhost:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    image: million-requests/app:local
+    cpuset: ${APP_CPUS:-0-3}
+    mem_limit: ${APP_MEMORY:-2g}
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: load
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lab
+      SPRING_DATASOURCE_USERNAME: lab
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-lab}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      JDK_JAVA_OPTIONS: ${APP_JAVA_OPTS:--XX:+UseG1GC -Xms1g -Xmx1g}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      lgtm:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  lgtm-data:

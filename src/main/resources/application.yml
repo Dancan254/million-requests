@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: million-requests
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/lab}
+    username: ${DB_USERNAME:lab}
+    password: ${DB_PASSWORD:lab}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  threads:
+    virtual:
+      enabled: false   # platform threads are the Phase 1 baseline; block 5 flips this
+
+server:
+  tomcat:
+    mbeanregistry:
+      enabled: true   # tomcat.threads.* metrics are only published with the MBean registry on
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        step: 5s   # the 60s default is too coarse to see a 3-minute run
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  tracing:
+    sampling:
+      probability: 1.0

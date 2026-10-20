@@ -1,0 +1,14 @@
+logging:
+  level:
+    root: WARN
+
+management:
+  tracing:
+    sampling:
+      probability: 0.0   # tracing overhead is its own Phase 3 experiment, not background noise
+    export:
+      enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
