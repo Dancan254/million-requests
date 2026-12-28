@@ -1,78 +1,58 @@
-# million-requests
+[![Million Requests. How far does one Java box go? Measured, not claimed.](docs/images/banner.png)](docs/course/README.md)
 
-How far does one Java box go, and what does it take to hit a million? A lab that answers with measured
-numbers instead of claims.
+<div align="center">
 
-## What this is
-A Spring Boot 4 app and a reproducible load-testing harness. Each episode changes one variable, writes
-a prediction first, measures RPS with p50/p99/p99.9 and error rate, then fixes the bottleneck and
-re-runs. The lesson running through all of it: the bottleneck is always a queue, and it moves.
+**A lab that finds out how far one Java box goes.**<br>
+Spring Boot 4, a load-testing setup you can repeat, and a 12-lesson course on reading the numbers.
 
-**Always say which million.** 1M requests *total*, 1M *concurrent* virtual threads, 1M events per
-second *in-process*, 1M concurrent *connections*, and 1M HTTP requests *per second* are five different
-claims.
+### [Start the course →](docs/course/README.md)
 
-## Teaching sequence
+[How it works](#how-it-works) · [Run it](#run-it) · [Where it stands](#where-it-stands) · [Results](results/RESULTS.md)
 
-| Part | Phases | Question |
-|------|--------|----------|
-| 0 | Harness | How do you measure without lying to yourself? |
-| 1 | Bottleneck lab (7 blocks) | Why do systems fall over? |
-| 2 | Laptop million demos + angles | How far does one Java box go? |
-| 3 | AWS | What does 1M RPS actually take? |
+</div>
 
-## Architecture
+## How it works
 
-```mermaid
-%%{init: {'theme':'base', 'themeVariables': {
-  'primaryColor':'#1a1a2e','primaryBorderColor':'#f0196a','primaryTextColor':'#ffffff',
-  'lineColor':'#f0196a','secondaryColor':'#12121f','fontFamily':'monospace'
-}}}%%
-flowchart LR
-  LoadGen[k6 / wrk2<br/>CPUs 8-11] -->|HTTP| App[Spring Boot app<br/>CPUs 0-3]
-  App -->|JDBC via Hikari| DB[(PostgreSQL<br/>CPUs 4-5)]
-  App -->|OTLP metrics every 5s| LGTM[Grafana LGTM<br/>CPUs 6-7]
-  LoadGen -->|summary| Results[results/RESULTS.md]
-```
+![Four steps: predict the result in writing, run at a fixed rate three times, fix one bottleneck, then re-run and compare the numbers.](docs/images/how-it-works.png)
 
-```mermaid
-%%{init: {'theme':'base', 'themeVariables': {
-  'primaryColor':'#1a1a2e','primaryBorderColor':'#f0196a','primaryTextColor':'#ffffff',
-  'lineColor':'#f0196a','secondaryColor':'#12121f','fontFamily':'monospace'
-}}}%%
-sequenceDiagram
-  participant You
-  participant Log as RESULTS.md
-  participant Gen as k6 / wrk2
-  participant App as App
-  participant G as Grafana
-  You->>Log: write the prediction (Little's Law, pool sizes, CPU budget)
-  You->>Gen: run (warm-up 30-60s, measure 2-3 min, 3 times)
-  Gen->>App: fixed-rate requests
-  App-->>G: RPS, p99, errors, CPU, heap, GC, Tomcat, Hikari
-  Gen-->>You: RPS, p50 / p99 / p99.9, error rate
-  You->>Log: median run + hardware block
-```
+Each episode changes one thing. The lesson running through all of them: the bottleneck is always a queue, and it moves.
 
-## Tech stack
-Java 25 · Spring Boot 4.1 · PostgreSQL 18 · Flyway · OpenTelemetry (OTLP) · Grafana LGTM · k6 · wrk2 · Testcontainers · Docker Compose
+**Always say which million.** These are five different claims:
 
-## Getting started
+- 1M requests in **total**
+- 1M virtual threads **at the same time**
+- 1M events per second **inside one process**
+- 1M **open connections**
+- 1M HTTP requests **per second**
+
+## The setup
+
+![k6 or wrk2 sends HTTP requests to a Spring Boot app, which uses PostgreSQL and sends metrics to Grafana. Each part is pinned to its own CPU cores, and results go to RESULTS.md.](docs/images/architecture.png)
+
+**Built with** Java 25 · Spring Boot 4.1 · PostgreSQL 18 · Flyway · OpenTelemetry · Grafana LGTM · k6 · wrk2 · Testcontainers
+
+## Run it
+
+You need Java 25 and Docker.
+
 ```bash
-./mvnw spring-boot:test-run      # dev: app + Postgres + Grafana, all via Testcontainers
+./mvnw spring-boot:test-run      # the app, Postgres and Grafana, all started for you
 ./mvnw test                      # integration tests against a real Postgres
 ```
 
-Load runs use the pinned Compose stack on the native Docker engine:
+For load runs, use the pinned Compose stack on the native Docker engine:
+
 ```bash
 export DOCKER_CONTEXT=default
 docker compose up -d --build --wait
-scripts/k6.sh smoke.js                                          # harness check
+scripts/k6.sh smoke.js                                          # check the setup works
 scripts/wrk2.sh 1000 http://localhost:8080/actuator/health 60s  # fixed-rate tail latency
 ```
-Grafana: http://localhost:3000 → dashboard **Million Requests**.
 
-## Measurement hygiene
+Then open Grafana at http://localhost:3000 and pick the **Million Requests** dashboard.
+
+## How the numbers stay honest
+
 - `scripts/hardware.sh` runs before every load run and saves CPU, RAM, OS, JDK, power state and CPU
   pinning next to the results.
 - Each container is pinned to its own cores, so runs are comparable and the load generator doesn't
@@ -81,13 +61,19 @@ Grafana: http://localhost:3000 → dashboard **Million Requests**.
 - wrk2 holds a fixed rate, so its latency includes queueing time (no coordinated omission).
 - Quote latency from the k6/wrk2 output. The Grafana histograms show trends only.
 
-## Lessons
-How everything is measured and what the numbers mean: [docs/course](docs/course/README.md), a small course from "what is load testing?" to running experiments.
+## Where it stands
 
-## Architecture decisions
-- [ADR-0001](docs/adr/0001-single-app-harness.md) — One Spring MVC app as the lab harness, split later
+| Part | Question | Status |
+|---|---|---|
+| 0. The setup | How do you measure without lying to yourself? | **Done** |
+| 1. Bottleneck lab, 7 blocks | Why do systems fall over? | Next. No lab endpoints yet |
+| 2. A million on a laptop | How far does one Java box go? | Not started |
+| 3. AWS | What does 1M requests a second actually take? | Not started |
 
-## Status
-- Phase 0 (harness): done.
-- Phase 1 (bottleneck lab): next. No lab endpoints exist yet.
-- Phases 2–5: not started.
+## Decisions
+
+[ADR-0001](docs/adr/0001-single-app-harness.md): one Spring MVC app for the lab, split later. Smaller choices are in [DECISIONS.md](DECISIONS.md).
+
+## Who made this
+
+**Ian Dancan** ([@your_javaguy](https://www.youtube.com/@your_javaguy)), a backend engineer in Nairobi who teaches Java and Spring Boot.
